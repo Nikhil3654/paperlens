@@ -19,6 +19,12 @@ artifacts/*.parquet
 artifacts/*.bin
 models/
 
+# Local scientific datasets
+/data/scifact/
+
+# Generated benchmark outputs
+/reports/
+
 # System files
 .DS_Store
 Thumbs.db
