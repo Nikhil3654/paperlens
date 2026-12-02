@@ -1,0 +1,7 @@
+# Evidence acceptance
+
+Run `python -m scripts.evidence_acceptance --data data/scifact --run reports/pipeline_train --evaluator /path/to/scifact-evaluator/evaluator/eval.py --output reports/evidence_acceptance`.
+
+The input must be the complete original top-3 training run (`results.jsonl`, `predictions.jsonl`, `summary.json`). The script uses the official evaluator wrapper and no ML inference. It compares nine predefined policies on a deterministic approximately 70/30 training-only group split. Groups share cited/evidence document IDs or identical normalized claim text. The primary selection metric is abstract rationalized F1; sentence+label F1 must not decline and abstract rationalized recall must stay at least 90% of top-1. Check only the selected policy against top-1 on the remaining training groups; fall back to top-1 if the same requirements fail. Full-training scores are descriptive. Dev is untouched.
+
+The output `policy.json` is provisional until citation consistency and final configuration freeze. Thresholds are uncalibrated model scores, not truth probabilities. Only previously emitted positive evidence can be kept; neutral predictions cannot be recovered. A later integration step should apply the selected policy to the same sources and recompute the aggregate claim verdict. Do not treat unannotated sources as scientifically false. No claim of independent generalization is supported by the internal train split.
