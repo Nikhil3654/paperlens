@@ -1,0 +1,7 @@
+# Extra dependencies used by the SciFact verification workflow.
+# Install alongside the repository's existing requirements in Kaggle.
+rank-bm25>=0.2.2,<1
+sentence-transformers>=3,<6
+transformers>=4.44,<5
+sentencepiece>=0.2,<1
+pytest>=8,<10
