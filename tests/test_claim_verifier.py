@@ -52,7 +52,7 @@ def test_end_to_end_conflict_and_neutral_abstention():
     verifier = DummyVerifier([ENTAIL, CONTRA, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL])
     ranker = DummyRanker()
     results = verify_claims(CORPUS, CLAIMS, RANKINGS, verifier, ranker,
-                            top_documents=3, citation_sentences=2)
+                            top_documents=3, citation_sentences=2, evidence_policy="all")
     assert len(results) == 2
     assert results[0]["verdict"] == "CONFLICTING"
     assert results[1]["verdict"] == "INSUFFICIENT"

@@ -66,6 +66,7 @@ def verify_claims(
     batch_size: int = 8,
     ranking_batch_size: int = 16,
     ranking_chunk_size: int = 1024,
+    evidence_policy: str = "top1",
 ) -> list[dict]:
     """Verify claims using precomputed *model* retrieval rankings.
 
@@ -75,6 +76,8 @@ def verify_claims(
     """
     if not claims:
         raise ValueError("At least one claim is required")
+    if evidence_policy not in {"top1", "all"}:
+        raise ValueError("evidence_policy must be top1 or all")
     if ranker_method not in {"lexical", "cross_encoder"}:
         raise ValueError("ranker_method must be lexical or cross_encoder")
     if ranker_method == "cross_encoder" and sentence_ranker is None:
@@ -125,7 +128,12 @@ def verify_claims(
 
     # Rank evidence only for documents assigned a positive verdict. Neutral
     # candidate documents are inspected but do not become unsupported citations.
-    positive = [item for item in candidates if item["verdict"] != "INSUFFICIENT"]
+    # Match the OFFICIAL top-1 post-processing ablation exactly: a positive
+    # rank-two/three document must NEVER be promoted when rank one is neutral.
+    # All candidates can still be NLI-scored for comparison/diagnostics.
+    positive = [item for item in candidates
+                if item["verdict"] != "INSUFFICIENT"
+                and (evidence_policy == "all" or item["retrieval_rank"] == 1)]
     if ranker_method == "cross_encoder":
         offsets = []
         sentence_pairs = []
@@ -148,10 +156,8 @@ def verify_claims(
             item["ranked_ids"] = lexical_ranking(item["claim"], item["document"]["abstract"])
 
     grouped = {claim["id"]: [] for claim in claims}
-    for item in candidates:
+    for item in positive:
         doc = item["document"]
-        if item["verdict"] == "INSUFFICIENT":
-            continue
         chosen = sorted(item["ranked_ids"][:citation_sentences])
         if not chosen:
             continue

@@ -206,14 +206,16 @@ def score_rows(rows: list[dict], mode: str) -> dict:
 class NliVerifier:
     """Lazy-load a free NLI checkpoint; labels are checked against model config."""
 
-    def __init__(self, model_name: str = MODEL_NAME, device: str | None = None, max_length: int = 512):
+    def __init__(self, model_name: str = MODEL_NAME, device: str | None = None,
+                 max_length: int = 512, revision: str | None = None):
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_name)
+        kwargs = {"revision": revision} if revision is not None else {}
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name, **kwargs)
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_name, **kwargs)
         self.model.to(self.device).eval()
         self.model_name = model_name
         self.max_length = max_length

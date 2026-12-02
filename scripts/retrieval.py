@@ -16,7 +16,6 @@ import subprocess
 import numpy as np
 from pathlib import Path
 
-from rank_bm25 import BM25Okapi
 
 from src.scifact import file_hash, read_jsonl
 
@@ -67,6 +66,7 @@ def dense_rankings(
     cache_dir: Path,
     model_name: str = "BAAI/bge-small-en-v1.5",
     batch_size: int = 32,
+    revision: str | None = None,
 ) -> dict[int, list[int]]:
     """Embed abstracts once and rank documents by normalized cosine similarity.
 
@@ -80,12 +80,12 @@ def dense_rankings(
     texts = [item["title"] + " " + " ".join(item["abstract"]) for item in documents]
     ids = [item["doc_id"] for item in documents]
     fingerprint = hashlib.sha256(json.dumps(
-        {"model": model_name, "ids": ids, "texts": texts},
+        {"model": model_name, **({"revision": revision} if revision else {}), "ids": ids, "texts": texts},
         ensure_ascii=False, separators=(",", ":"),
     ).encode("utf-8")).hexdigest()[:20]
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"embeddings_{fingerprint}.npy"
-    model = SentenceTransformer(model_name)
+    model = SentenceTransformer(model_name, **({"revision": revision} if revision else {}))
     if cache_file.exists():
         vectors = np.load(cache_file, allow_pickle=False)
         if vectors.shape[0] != len(documents):
@@ -124,7 +124,11 @@ def evaluate(corpus: list[dict], claims: list[dict], k: int = 10,
     if method not in {"bm25", "dense", "hybrid"}:
         raise ValueError(f"Unsupported retrieval method: {method}")
     ids, tokens = build_corpus(corpus)
-    bm25 = BM25Okapi(tokens) if method in {"bm25", "hybrid"} else None
+    if method in {"bm25", "hybrid"}:
+        from rank_bm25 import BM25Okapi
+        bm25 = BM25Okapi(tokens)
+    else:
+        bm25 = None
     annotated = [claim for claim in claims if evidence_ids(claim)]
     if not annotated:
         raise ValueError("No annotated claims to evaluate")
