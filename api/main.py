@@ -6,9 +6,11 @@ from fastapi.staticfiles import StaticFiles
 
 from api.paper_service import PaperLensService
 from api.schemas import SearchRequest
+from api.verification_routes import router as verification_router
 from api.version import APP_NAME, __version__
 
 app = FastAPI(title="PaperLens API")
+app.include_router(verification_router)
 
 service = PaperLensService()
 
