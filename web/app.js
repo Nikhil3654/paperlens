@@ -1,4 +1,31 @@
 let lastAnswer = null;
+let searchStartedAt = null;
+let loadingTimer = null;
+
+// PDF search and scientific verification have different response contracts.
+function normalizeSearchResponse(data, question) {
+  if (!data || typeof data.answer !== "string" || !Array.isArray(data.citations)) {
+    throw new Error("The PDF search API returned an unexpected response.");
+  }
+  const evidence = Array.isArray(data.evidence_used) ? data.evidence_used : data.evidence;
+  if (!Array.isArray(evidence)) {
+    throw new Error("The PDF search API did not return an evidence array.");
+  }
+  return { ...data, question: data.question ?? data.query ?? question, evidence };
+}
+
+async function readApiResponse(response) {
+  const type = response.headers.get("content-type") || "";
+  if (!type.includes("application/json")) {
+    throw new Error(`API returned HTTP ${response.status} instead of JSON.`);
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "Request failed";
+    throw new Error(`${detail} (HTTP ${response.status})`);
+  }
+  return data;
+}
 
 const sampleQuestions = [
   "What is self-attention and why is it useful?",
@@ -59,8 +86,14 @@ function renderRecentQuestions() {
 }
 
 async function loadStatus() {
-  const response = await fetch("/api/health");
-  const data = await response.json();
+  let data;
+  try {
+    data = await readApiResponse(await fetch("/api/health"));
+  } catch (error) {
+    statusEl.textContent = "API unavailable — check the server terminal";
+    statusDot.classList.remove("ready");
+    return;
+  }
 
   if (data.ready) {
     statusEl.textContent = `${data.paper_count} papers · ${data.chunk_count} chunks`;
@@ -72,8 +105,14 @@ async function loadStatus() {
 }
 
 async function loadPapers() {
-  const response = await fetch("/api/papers");
-  const data = await response.json();
+  let data;
+  try {
+    data = await readApiResponse(await fetch("/api/papers"));
+    if (!Array.isArray(data.papers)) throw new Error("Invalid paper list");
+  } catch (error) {
+    paperListEl.textContent = "Could not load papers. Check the API and refresh.";
+    return;
+  }
 
   paperListEl.innerHTML = "";
 
@@ -110,23 +149,35 @@ function setLoading(isLoading) {
   if (isLoading) {
     loadingCard.classList.remove("hidden");
     answerCard.classList.add("hidden");
-    statusEl.textContent = "Reranking passages...";
+    searchStartedAt = Date.now();
+    const update = () => {
+      const seconds = Math.floor((Date.now() - searchStartedAt) / 1000);
+      statusEl.textContent = `Searching and ranking evidence… ${seconds}s`;
+    };
+    update();
+    loadingTimer = setInterval(update, 1000);
     statusDot.classList.remove("ready");
   } else {
+    clearInterval(loadingTimer);
+    loadingTimer = null;
     loadingCard.classList.add("hidden");
   }
 }
 
 function showError(message) {
+  lastAnswer = null;
+  document.getElementById("copyButton").disabled = true;
+  document.getElementById("downloadButton").disabled = true;
   answerCard.classList.remove("hidden");
   answerText.textContent = message;
   strengthBadge.className = "badge weak";
-  strengthBadge.textContent = "Evidence: unavailable";
+  strengthBadge.textContent = "Request error";
   citationsEl.innerHTML = "";
   evidenceEl.innerHTML = "";
 }
 
 async function search() {
+  if (searchButton.disabled) return;
   const question = questionEl.value.trim();
   const papers = selectedPapers();
 
@@ -156,17 +207,17 @@ async function search() {
       }),
     });
 
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || "Search failed.");
-    }
-
-    const data = await response.json();
-    lastAnswer = data;
-    saveRecentQuestion(question);
+    const data = normalizeSearchResponse(await readApiResponse(response), question);
     renderAnswer(data);
+    lastAnswer = data;
+    document.getElementById("copyButton").disabled = false;
+    document.getElementById("downloadButton").disabled = false;
+    // A storage failure must not turn a successful search into an API error.
+    try { saveRecentQuestion(question); } catch (error) { console.warn(error); }
   } catch (error) {
-    showError(error.message || "Something went wrong while searching. Please try again.");
+    showError(error instanceof TypeError
+      ? "Could not communicate with the API. Check the server terminal and connection."
+      : (error.message || "Search failed. Please try again."));
   } finally {
     setLoading(false);
     await loadStatus();
@@ -202,6 +253,9 @@ function renderAnswer(data) {
   });
 
   evidenceEl.innerHTML = "";
+  if (!data.evidence.length) {
+    evidenceEl.textContent = "No evidence passages returned.";
+  }
   data.evidence.forEach((chunk, index) => {
     const scores = [];
     scores.push(`Search ${Number(chunk.search_score || 0).toFixed(3)}`);
@@ -322,6 +376,6 @@ document.getElementById("downloadButton").addEventListener("click", () => {
 });
 
 updateCharCounter();
-renderRecentQuestions();
+try { renderRecentQuestions(); } catch (error) { console.warn(error); }
 loadStatus();
 loadPapers();
