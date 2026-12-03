@@ -3,6 +3,7 @@ from urllib.request import urlretrieve
 
 from src.answer_writer import answer_from_evidence, evidence_strength
 from src.pdf_index_cache import get_or_build
+from src.document_catalog import sync_sample_documents
 from src.hybrid_search import build_bm25_index, rrf_hybrid_search_chunks
 from src.pdf_reader import read_many_pdfs
 from src.reranker import load_reranker, rerank_chunks
@@ -78,6 +79,7 @@ class PaperLensService:
             read_index=lambda path: faiss.read_index(str(path)),
             write_index=lambda index, path: faiss.write_index(index, str(path)),
         )
+        sync_sample_documents(paper_inputs, chunks)
         bm25_index = build_bm25_index(chunks)
         reranker = load_reranker()
 
