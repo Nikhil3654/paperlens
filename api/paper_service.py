@@ -2,6 +2,7 @@ from pathlib import Path
 from urllib.request import urlretrieve
 
 from src.answer_writer import answer_from_evidence, evidence_strength
+from src.pdf_index_cache import get_or_build
 from src.hybrid_search import build_bm25_index, rrf_hybrid_search_chunks
 from src.pdf_reader import read_many_pdfs
 from src.reranker import load_reranker, rerank_chunks
@@ -63,12 +64,20 @@ class PaperLensService:
             for paper in PAPERS
         ]
 
-        pages = read_many_pdfs(paper_inputs)
-        chunks = make_text_chunks(pages=pages, chunk_size=220, overlap=40)
+        import faiss
 
         embedding_model = load_embedding_model()
-        embeddings = embed_texts([chunk["text"] for chunk in chunks], model=embedding_model)
-        index = build_search_index(embeddings)
+        chunks, embeddings, index, page_count, cache_hit = get_or_build(
+            papers=paper_inputs,
+            model_name="BAAI/bge-small-en-v1.5",
+            model_revision=None,  # PDF-QA encoder is not yet revision-pinned.
+            read_pages=read_many_pdfs,
+            chunk_pages=make_text_chunks,
+            embed_chunks=lambda texts: embed_texts(texts, model=embedding_model),
+            build_index=build_search_index,
+            read_index=lambda path: faiss.read_index(str(path)),
+            write_index=lambda index, path: faiss.write_index(index, str(path)),
+        )
         bm25_index = build_bm25_index(chunks)
         reranker = load_reranker()
 
@@ -81,7 +90,8 @@ class PaperLensService:
             "bm25_index": bm25_index,
             "reranker": reranker,
             "paper_count": len(paper_inputs),
-            "page_count": len(pages),
+            "page_count": page_count,
+            "index_cache_hit": cache_hit,
             "chunk_count": len(chunks),
         }
 
@@ -109,6 +119,7 @@ class PaperLensService:
             "paper_count": self.state["paper_count"],
             "page_count": self.state["page_count"],
             "chunk_count": self.state["chunk_count"],
+            "index_cache_hit": self.state.get("index_cache_hit", False),
             "model": "BAAI/bge-small-en-v1.5",
             "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
         }
