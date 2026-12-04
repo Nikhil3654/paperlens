@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PaperLens</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/library.css" />
 </head>
 <body>
   <main class="shell">
@@ -34,6 +35,26 @@
           </div>
 
           <div id="paperList" class="paper-list"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="libraryImportTitle">
+          <div class="section-head">
+            <h2 id="libraryImportTitle">Import PDFs</h2>
+            <span class="tiny-label">Local library</span>
+          </div>
+          <p class="side-note">Add text-based research PDFs (up to 15 MB, 200 pages). PDF imports must be enabled on the server.</p>
+          <div class="library-fields">
+            <label for="libraryPdf">Research paper PDF</label>
+            <input id="libraryPdf" type="file" accept=".pdf,application/pdf" />
+            <label for="libraryToken">Private upload token</label>
+            <input id="libraryToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token from server terminal" />
+            <button id="libraryUploadButton" class="primary" type="button">Import and index PDF</button>
+          </div>
+          <p id="libraryUploadStatus" class="side-note" role="status" aria-live="polite"></p>
+          <div class="subsection">
+            <h3>Imported documents</h3>
+            <div id="libraryUploadList" class="library-upload-list"></div>
+          </div>
         </section>
 
         <section class="panel">
@@ -152,5 +173,6 @@
   </main>
 
   <script src="/static/app.js"></script>
+  <script src="/static/library.js"></script>
 </body>
 </html>

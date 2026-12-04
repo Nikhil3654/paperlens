@@ -1,4 +1,10 @@
 let lastAnswer = null;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
 let searchStartedAt = null;
 let loadingTimer = null;
 
@@ -119,7 +125,7 @@ async function loadPapers() {
   data.papers.forEach((paper) => {
     const label = document.createElement("label");
     label.className = "paper-item";
-    label.innerHTML = `<input type="checkbox" checked value="${paper}" /> <span>${paper}</span>`;
+    label.innerHTML = `<input type="checkbox" checked value="${escapeHtml(paper)}" /> <span>${escapeHtml(paper)}</span>`;
     paperListEl.appendChild(label);
   });
 }
@@ -246,8 +252,8 @@ function renderAnswer(data) {
     const card = document.createElement("div");
     card.className = "citation-card";
     card.innerHTML = `
-      <strong>${citation.paper_title}</strong>
-      <span class="page-pill">Page ${citation.page_number}</span>
+      <strong>${escapeHtml(citation.paper_title)}</strong>
+      <span class="page-pill">Page ${escapeHtml(citation.page_number)}</span>
     `;
     citationsEl.appendChild(card);
   });
@@ -275,8 +281,8 @@ function renderAnswer(data) {
     const card = document.createElement("div");
     card.className = "evidence-card";
     card.innerHTML = `
-      <strong>${index + 1}. ${chunk.paper_title}, page ${chunk.page_number}</strong>
-      <p>${chunk.text}</p>
+      <strong>${index + 1}. ${escapeHtml(chunk.paper_title)}, page ${escapeHtml(chunk.page_number)}</strong>
+      <p>${escapeHtml(chunk.text)}</p>
       <div class="score-row">
         ${scores.map((score) => `<span class="score-chip">${score}</span>`).join("")}
       </div>

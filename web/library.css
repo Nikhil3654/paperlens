@@ -1,0 +1,51 @@
+.library-fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.library-fields label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.library-fields input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.library-fields input[type="file"] {
+  font-size: 13px;
+}
+.library-fields button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.library-upload-list {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.library-upload-item {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.library-upload-item span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+#libraryUploadStatus[data-state="error"] {
+  color: var(--danger);
+}
+#libraryUploadStatus[data-state="success"] {
+  color: var(--success);
+}
