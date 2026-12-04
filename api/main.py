@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.library_routes import create_library_router
+from api.qasper_routes import create_qasper_router
 from api.paper_service import PaperLensService
 from api.schemas import SearchRequest
 from api.verification_routes import router as verification_router
@@ -15,6 +16,8 @@ app.include_router(verification_router)
 
 service = PaperLensService()
 app.include_router(create_library_router(service))
+
+app.include_router(create_qasper_router())
 
 app.mount("/static", StaticFiles(directory="web"), name="static")
 

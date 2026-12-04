@@ -120,7 +120,8 @@ def select_papers(chunks: list[dict], vectors: np.ndarray, paper_id: str | None)
 
 
 def query_pilot(question: str, root: Path = DEFAULT_ROOT, *, mode: str = "hybrid",
-                top_k: int = 5, paper_id: str | None = None, rerank: bool = False):
+                top_k: int = 5, paper_id: str | None = None, rerank: bool = False,
+                loaded_bundle=None):
     from src.hybrid_search import build_bm25_index, rrf_hybrid_search_chunks
     from src.search_index import build_search_index, search_chunks
     if not question.strip() or len(question) > 500:
@@ -128,7 +129,9 @@ def query_pilot(question: str, root: Path = DEFAULT_ROOT, *, mode: str = "hybrid
     if mode not in {"semantic", "hybrid"} or not 1 <= top_k <= 20:
         raise ValueError("Mode must be semantic/hybrid and top_k between 1 and 20")
 
-    corpus, full_index, vectors, model, cache_hit = load_or_build_index(root)
+    corpus, full_index, vectors, model, cache_hit = (
+        load_or_build_index(root) if loaded_bundle is None else loaded_bundle
+    )
     chunks, scoped_vectors = select_papers(corpus["chunks"], vectors, paper_id)
     index = full_index if paper_id is None else build_search_index(scoped_vectors)
     if mode == "semantic":

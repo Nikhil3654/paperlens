@@ -6,6 +6,7 @@
   <title>PaperLens</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <link rel="stylesheet" href="/static/library.css" />
+  <link rel="stylesheet" href="/static/qasper.css" />
 </head>
 <body>
   <main class="shell">
@@ -99,6 +100,43 @@
       </aside>
 
       <section class="workspace">
+        <section class="panel qasper-source-switch">
+          <div class="section-head"><h2>Research collection</h2></div>
+          <label for="paperlensCollection">Choose the source to search</label>
+          <select id="paperlensCollection">
+            <option value="pdf">My PDF library</option>
+            <option value="qasper">QASPER research papers (pilot)</option>
+          </select>
+          <p class="side-note" id="collectionDescription">Ask questions using the original and uploaded PDFs, with page citations.</p>
+        </section>
+
+        <section id="qasperWorkspace" class="panel qasper-workspace" hidden>
+          <div class="section-head">
+            <h2>Search QASPER papers</h2>
+            <span class="tiny-label" id="qasperStatus">Not loaded</span>
+          </div>
+          <p class="side-note">This collection retrieves relevant source passages; it does not generate final answers.</p>
+          <div class="qasper-field">
+            <label for="qasperPaper">Paper scope</label>
+            <select id="qasperPaper"><option value="">All QASPER papers</option></select>
+          </div>
+          <div class="qasper-field">
+            <label for="qasperQuestion">Research question</label>
+            <textarea id="qasperQuestion" maxlength="500" placeholder="What evaluation metrics are used in these papers?"></textarea>
+          </div>
+          <div class="qasper-mode-row">
+            <label for="qasperMode">Retrieval</label>
+            <select id="qasperMode">
+              <option value="hybrid">Hybrid (FAISS + BM25)</option>
+              <option value="semantic">Semantic (FAISS)</option>
+            </select>
+            <label class="qasper-check"><input id="qasperRerank" type="checkbox" /> Rerank evidence</label>
+          </div>
+          <div class="actions"><button id="qasperSearchButton" type="button" class="primary" disabled>Find passages</button></div>
+          <p id="qasperFeedback" class="side-note" role="status" aria-live="polite"></p>
+          <div class="qasper-results" id="qasperResults" aria-label="Retrieved research passages"></div>
+        </section>
+
         <section class="composer panel">
           <div class="section-head">
             <h2>Ask Papers</h2>
@@ -174,5 +212,6 @@
 
   <script src="/static/app.js"></script>
   <script src="/static/library.js"></script>
+  <script src="/static/qasper.js"></script>
 </body>
 </html>

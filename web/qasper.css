@@ -1,0 +1,38 @@
+/* QASPER is an isolated passage-retrieval workspace. */
+.qasper-source-switch label,
+.qasper-workspace label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+.qasper-source-switch select,
+.qasper-workspace select {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+}
+.qasper-source-switch .side-note { margin: 10px 0 0; }
+.qasper-workspace[hidden] { display: none !important; }
+.qasper-workspace .qasper-field { margin-bottom: 16px; }
+.qasper-workspace textarea { min-height: 105px; }
+.qasper-workspace .qasper-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.qasper-workspace .qasper-mode-row select { flex: 1; min-width: 160px; }
+.qasper-workspace .qasper-mode-row label { margin: 0; }
+.qasper-workspace .qasper-mode-row .qasper-check { font-weight: 400; }
+.qasper-results { display: grid; gap: 12px; margin-top: 18px; }
+.qasper-evidence-card { border: 1px solid var(--line); border-radius: 9px; padding: 16px; background: var(--surface-soft); }
+.qasper-evidence-card strong { display: block; overflow-wrap: anywhere; }
+.qasper-evidence-card p { margin: 10px 0 0; line-height: 1.55; white-space: pre-wrap; }
+.qasper-evidence-card .qasper-citation { color: var(--muted); font-size: 13px; }
+#qasperFeedback[data-state="error"] { color: var(--danger); }
+#qasperFeedback[data-state="success"] { color: var(--success); }
+body.qasper-active .sidebar,
+body.qasper-active .workspace > .composer,
+body.qasper-active .workspace > #loadingCard,
+body.qasper-active .workspace > #answerCard { display: none !important; }
+body.qasper-active .layout { grid-template-columns: minmax(0, 1fr); }
