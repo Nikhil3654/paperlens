@@ -1,0 +1,2 @@
+# Optional dependency; install only when importing official QASPER from Hugging Face.
+datasets>=3,<5
