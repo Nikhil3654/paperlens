@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from api.library_routes import create_library_router
 from api.paper_service import PaperLensService
 from api.schemas import SearchRequest
 from api.verification_routes import router as verification_router
@@ -13,6 +14,7 @@ app = FastAPI(title="PaperLens API")
 app.include_router(verification_router)
 
 service = PaperLensService()
+app.include_router(create_library_router(service))
 
 app.mount("/static", StaticFiles(directory="web"), name="static")
 

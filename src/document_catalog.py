@@ -165,3 +165,73 @@ def catalog_summary(db_path: str | Path = DEFAULT_DB) -> dict:
         }
     finally:
         conn.close()
+
+
+def contains_document_hash(digest: str, db_path: str | Path = DEFAULT_DB) -> bool:
+    """Prevent duplicate uploads, including copies of the original five PDFs."""
+    conn = _connect(Path(db_path))
+    try:
+        return conn.execute(
+            "SELECT 1 FROM documents WHERE content_sha256=? LIMIT 1", (digest,)
+        ).fetchone() is not None
+    finally:
+        conn.close()
+
+
+def list_uploaded_documents(db_path: str | Path = DEFAULT_DB) -> list[dict]:
+    conn = _connect(Path(db_path))
+    try:
+        rows = conn.execute(
+            "SELECT document_id, source_key, title, content_sha256 "
+            "FROM documents WHERE source_type='uploaded' ORDER BY document_id"
+        ).fetchall()
+        return [dict(zip(("document_id", "source_key", "title", "content_sha256"), row))
+                for row in rows]
+    finally:
+        conn.close()
+
+
+def register_uploaded_document(
+    path: str | Path, title: str, chunks: list[dict], page_count: int,
+    db_path: str | Path = DEFAULT_DB,
+) -> str:
+    """Register a fully indexed upload and its page-citation mapping atomically."""
+    path = Path(path)
+    if not chunks or page_count < 1:
+        raise ValueError("Cannot register an empty document")
+    digest = sha256_file(path)
+    document_id = stable_document_id(path)
+    locations = []
+    seen = set()
+    for chunk in chunks:
+        chunk_id = str(chunk["chunk_id"])
+        page = int(chunk["page_number"])
+        number = int(chunk["chunk_number"])
+        if (chunk_id in seen or page < 1 or page > page_count or number < 1
+                or chunk["file_name"] != path.name or chunk["paper_title"] != title):
+            raise ValueError("Uploaded chunk citation is inconsistent")
+        seen.add(chunk_id)
+        locations.append((chunk_id, document_id, page, number))
+
+    conn = _connect(Path(db_path))
+    try:
+        with conn:
+            if conn.execute(
+                "SELECT 1 FROM documents WHERE content_sha256=? LIMIT 1", (digest,)
+            ).fetchone() is not None:
+                from src.library_uploads import DuplicatePDF
+                raise DuplicatePDF("This PDF is already in the research library")
+            conn.execute("""
+                INSERT INTO documents (
+                    document_id, source_key, source_type, title, file_name,
+                    content_sha256, size_bytes, page_count, chunk_count
+                ) VALUES (?, ?, 'uploaded', ?, ?, ?, ?, ?, ?)
+            """, (document_id, source_key(path), title, path.name,
+                  digest, path.stat().st_size, page_count, len(chunks)))
+            conn.executemany("""
+                INSERT INTO chunk_locations (chunk_id, document_id, page_number, chunk_number)
+                VALUES (?, ?, ?, ?)
+            """, locations)
+        return document_id
+    finally:
+        conn.close()
