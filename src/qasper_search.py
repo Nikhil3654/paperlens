@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
+from functools import lru_cache
 
 import numpy as np
 
@@ -119,6 +120,13 @@ def select_papers(chunks: list[dict], vectors: np.ndarray, paper_id: str | None)
     return [chunks[i] for i in positions], vectors[positions]
 
 
+@lru_cache(maxsize=1)
+def _cached_qasper_reranker():
+    """Load the optional reranker once per process, not once per question."""
+    from src.reranker import load_reranker
+    return load_reranker()
+
+
 def query_pilot(question: str, root: Path = DEFAULT_ROOT, *, mode: str = "hybrid",
                 top_k: int = 5, paper_id: str | None = None, rerank: bool = False,
                 loaded_bundle=None):
@@ -142,8 +150,8 @@ def query_pilot(question: str, root: Path = DEFAULT_ROOT, *, mode: str = "hybrid
             top_k=top_k if not rerank else max(10, top_k),
         )
     if rerank:
-        from src.reranker import load_reranker, rerank_chunks
-        results = rerank_chunks(question, results, load_reranker(), top_k=top_k)
+        from src.reranker import rerank_chunks
+        results = rerank_chunks(question, results, _cached_qasper_reranker(), top_k=top_k)
     return {
         "query": question, "mode": mode,
         "index_cache_hit": cache_hit, "corpus_papers": len(corpus["papers"]),
