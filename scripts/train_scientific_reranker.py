@@ -1,10 +1,12 @@
-"""Fine-tune pinned MiniLM, retaining the baseline if no epoch improves F1@3."""
+"""Fine-tune a pinned single-logit reranker, retaining the best validation checkpoint."""
 import argparse
 import hashlib
 import json
 import math
 from pathlib import Path
 import random
+import re
+import time
 
 from src.scientific_ranking_training import load_training_data, positive_weight, evaluate_candidates
 
@@ -57,12 +59,31 @@ def make_predictor(model, tokenizer, device, batch_size, max_length):
     return predict
 
 
+def resolve_initial_model(manifest, model_id=None, revision=None):
+    if (model_id is None) != (revision is None):
+        raise ValueError('Provide both --model and --revision')
+    if model_id is None:
+        return manifest['initial_reranker'], manifest['initial_reranker_revision']
+    if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*', model_id) or Path(model_id).exists():
+        raise ValueError('Expected a Hugging Face repository ID')
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        raise ValueError('Expected an immutable 40-character model commit SHA')
+    return model_id, revision
+
+
+def should_stop(epoch, best_epoch, patience):
+    return patience > 0 and epoch > 0 and epoch - best_epoch >= patience
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--data', type=Path, default=Path('data/qasper/scientific_ranking'))
     p.add_argument('--output', type=Path, default=Path('reports/scientific_reranker'))
     p.add_argument('--device', choices=['cuda', 'cpu'], default='cuda')
     p.add_argument('--epochs', type=int, default=3)
+    p.add_argument('--model', help='Optional Hugging Face single-logit reranker repository')
+    p.add_argument('--revision', help='Required immutable commit SHA for --model')
+    p.add_argument('--patience', type=int, default=0, help='Stop after this many non-improving epochs; 0 disables')
     p.add_argument('--batch-size', type=int, default=16)
     p.add_argument('--eval-batch-size', type=int, default=16)
     p.add_argument('--learning-rate', type=float, default=2e-5)
@@ -72,6 +93,8 @@ def main(argv=None):
     args = p.parse_args(argv)
     if min(args.epochs, args.batch_size, args.eval_batch_size) < 1 or not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
         p.error('Invalid training configuration')
+    if args.patience < 0:
+        p.error('Patience must be nonnegative')
     if args.output.exists():
         p.error('Output exists; choose a new directory')
     manifest, train, validation = load_training_data(args.data)
@@ -88,11 +111,14 @@ def main(argv=None):
         torch.cuda.manual_seed_all(args.seed)
     device = args.device
     amp = device == 'cuda' and not args.fp32
-    model_id, revision = manifest['initial_reranker'], manifest['initial_reranker_revision']
+    try:
+        model_id, revision = resolve_initial_model(manifest, args.model, args.revision)
+    except ValueError as exc:
+        p.error(str(exc))
     tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision, trust_remote_code=False)
     model = AutoModelForSequenceClassification.from_pretrained(model_id, revision=revision, trust_remote_code=False).to(device)
     if model.config.num_labels != 1:
-        raise ValueError('Expected original single-logit MiniLM head')
+        raise ValueError('Expected a single-logit relevance head')
     max_length = 512
     generator = torch.Generator().manual_seed(args.seed)
     # Keep only the fields needed for training. No reference answers in model input.
@@ -114,14 +140,19 @@ def main(argv=None):
               'seed': args.seed, 'epochs_requested': args.epochs, 'batch_size': args.batch_size,
               'eval_batch_size': args.eval_batch_size, 'learning_rate': args.learning_rate,
               'max_length': max_length, 'optimizer_steps_planned': total_steps,
+              'patience': args.patience, 'parameter_count': sum(p.numel() for p in model.parameters()),
               'selection_metric': 'exact-text internal validation evidence_f1@3', 'epochs': [],
               'note': 'Internal training-split evaluation only; no official held-out or Answer F1. Weak negatives may be relevant.'}
     best_score, best_epoch = -1., None
     predictor = make_predictor(model, tokenizer, device, args.eval_batch_size, max_length)
     for epoch in range(args.epochs + 1):
+        start = time.perf_counter()
         loss = None if epoch == 0 else train_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, weight, max_length, amp)
+        training_seconds = time.perf_counter() - start if epoch else None
+        start = time.perf_counter()
         scores, per_question = evaluate_candidates(validation, predictor)
-        record = {'epoch': epoch, 'training_loss': loss, 'scores': scores}
+        record = {'epoch': epoch, 'training_loss': loss, 'scores': scores,
+                  'training_seconds': training_seconds, 'validation_seconds': time.perf_counter() - start}
         report['epochs'].append(record)
         write_json(args.output / f'epoch_{epoch}_questions.json', per_question)
         f1 = scores['at_3']['evidence_f1']
@@ -136,9 +167,15 @@ def main(argv=None):
         report['best_f1_at_3'] = best_score
         report['selected_checkpoint'] = f'checkpoint_epoch_{best_epoch}' if best_epoch else None
         report['selection'] = 'fine_tuned' if best_epoch else 'pretrained_baseline'
-        report['complete'] = epoch == args.epochs
+        early_stop = should_stop(epoch, best_epoch, args.patience) and epoch < args.epochs
+        report['epochs_completed'] = epoch
+        report['complete'] = epoch == args.epochs or early_stop
+        report['stop_reason'] = 'early_stopping' if early_stop else ('max_epochs' if report['complete'] else None)
         write_json(args.output / 'summary.json', report)
         print(json.dumps(record, indent=2), flush=True)
+        if early_stop:
+            print(f'Early stopping at epoch {epoch}', flush=True)
+            break
     print(f'Selected epoch: {best_epoch}; F1@3: {best_score:.6f}', flush=True)
 
 
