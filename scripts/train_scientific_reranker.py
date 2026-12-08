@@ -8,7 +8,7 @@ import random
 import re
 import time
 
-from src.scientific_ranking_training import load_training_data, positive_weight, evaluate_candidates
+from src.scientific_ranking_training import load_training_data, positive_weight, evaluate_candidates, build_pairwise_examples
 
 
 def write_json(path, value):
@@ -40,6 +40,35 @@ def train_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, 
             scheduler.step()
         total += loss.item() * len(labels)
         count += len(labels)
+    return total / count
+
+
+def train_pairwise_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, max_length, amp):
+    """Minimize -log sigmoid(positive logit - negative logit)."""
+    import torch
+    model.train()
+    total, count = 0., 0
+    for batch in loader:
+        questions = list(batch['question'])
+        n = len(questions)
+        inputs = tokenizer(questions + questions, list(batch['positive']) + list(batch['negative']),
+                           padding=True, truncation=True, max_length=max_length, return_tensors='pt').to(device)
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device_type=device, dtype=torch.float16, enabled=amp):
+            logits = model(**inputs).logits.reshape(-1).float()
+            loss = torch.nn.functional.softplus(logits[n:] - logits[:n]).mean()
+        if not torch.isfinite(loss):
+            raise RuntimeError('Nonfinite pairwise loss')
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        old_scale = scaler.get_scale()
+        scaler.step(optimizer)
+        scaler.update()
+        if scaler.get_scale() >= old_scale:
+            scheduler.step()
+        total += loss.item() * n
+        count += n
     return total / count
 
 
@@ -83,6 +112,7 @@ def main(argv=None):
     p.add_argument('--epochs', type=int, default=3)
     p.add_argument('--model', help='Optional Hugging Face single-logit reranker repository')
     p.add_argument('--revision', help='Required immutable commit SHA for --model')
+    p.add_argument('--objective', choices=['bce', 'pairwise'], default='bce')
     p.add_argument('--patience', type=int, default=0, help='Stop after this many non-improving epochs; 0 disables')
     p.add_argument('--batch-size', type=int, default=16)
     p.add_argument('--eval-batch-size', type=int, default=16)
@@ -122,7 +152,8 @@ def main(argv=None):
     max_length = 512
     generator = torch.Generator().manual_seed(args.seed)
     # Keep only the fields needed for training. No reference answers in model input.
-    examples = [{k: row[k] for k in ('question', 'text', 'label')} for row in train]
+    examples = (build_pairwise_examples(train, seed=args.seed) if args.objective == 'pairwise'
+                else [{k: row[k] for k in ('question', 'text', 'label')} for row in train])
     loader = torch.utils.data.DataLoader(examples, batch_size=args.batch_size, shuffle=True,
                                          generator=generator, num_workers=0)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0.01)
@@ -134,7 +165,9 @@ def main(argv=None):
     report = {'dataset_revision': manifest['revision'], 'data_sha256': manifest['sha256'],
               'manifest_sha256': hashlib.sha256((args.data / 'manifest.json').read_bytes()).hexdigest(),
               'initial_model': model_id, 'initial_revision': revision, 'smoke_run': manifest['smoke_run'],
-              'train_pairs': len(train), 'validation_questions': len(validation), 'positive_weight': weight,
+              'train_pairs': len(train), 'validation_questions': len(validation),
+              'objective': args.objective, 'optimization_examples': len(examples),
+              'positive_weight': weight if args.objective == 'bce' else None,
               'device': device, 'gpu': torch.cuda.get_device_name(0) if device == 'cuda' else None,
               'torch': torch.__version__, 'transformers': transformers.__version__, 'fp16_training': amp,
               'seed': args.seed, 'epochs_requested': args.epochs, 'batch_size': args.batch_size,
@@ -147,7 +180,12 @@ def main(argv=None):
     predictor = make_predictor(model, tokenizer, device, args.eval_batch_size, max_length)
     for epoch in range(args.epochs + 1):
         start = time.perf_counter()
-        loss = None if epoch == 0 else train_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, weight, max_length, amp)
+        if epoch == 0:
+            loss = None
+        elif args.objective == 'pairwise':
+            loss = train_pairwise_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, max_length, amp)
+        else:
+            loss = train_epoch(model, tokenizer, loader, optimizer, scheduler, scaler, device, weight, max_length, amp)
         training_seconds = time.perf_counter() - start if epoch else None
         start = time.perf_counter()
         scores, per_question = evaluate_candidates(validation, predictor)

@@ -3,6 +3,7 @@ from collections import defaultdict
 import hashlib
 import json
 import math
+import random
 from pathlib import Path
 
 from src.qasper_evaluation import score_evidence, summarize
@@ -84,3 +85,34 @@ def evaluate_candidates(validation, predict, *, ks=(1, 3, 5, 20)):
             result['scores'][str(k)] = score_evidence(evidence, row['evidence'])
         rows.append(result)
     return summarize(rows, ks), rows
+
+
+def build_pairwise_examples(train, *, seed=42):
+    """Pair positives with up to two hard negatives and one random negative.
+
+    Pair only within one question and paper; keep deterministic order and never
+    access validation annotations. Negatives remain weak labels.
+    """
+    groups = defaultdict(list)
+    for row in train:
+        groups[row['paper_id'], row['question_id']].append(row)
+    rng = random.Random(seed)
+    result = []
+    for key in sorted(groups):
+        rows = groups[key]
+        if len({r['question'] for r in rows}) != 1:
+            raise ValueError('Inconsistent question text')
+        positives = sorted((r for r in rows if r['label'] == 1), key=lambda r: r['paragraph_id'])
+        known = {r['paragraph_id'] for r in positives}
+        negatives = [r for r in rows if r['label'] == 0]
+        if any(r['paragraph_id'] in known for r in negatives):
+            raise ValueError('Positive paragraph used as a negative')
+        hard = sorted((r for r in negatives if r['kind'] == 'hard_negative'), key=lambda r: r['paragraph_id'])
+        easy = sorted((r for r in negatives if r['kind'] == 'random_negative'), key=lambda r: r['paragraph_id'])
+        for positive in positives:
+            selected = rng.sample(hard, min(2, len(hard))) + rng.sample(easy, min(1, len(easy)))
+            for negative in selected:
+                result.append(dict(question=positive['question'], positive=positive['text'], negative=negative['text']))
+    if not result:
+        raise ValueError('No valid pairwise training examples')
+    return result
