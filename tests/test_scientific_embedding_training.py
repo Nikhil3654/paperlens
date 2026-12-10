@@ -1,7 +1,7 @@
 import pytest
 import torch
 from src.scientific_embedding_training import build_triplets, evaluate_retrieval, cosine_triplet_loss
-from scripts.train_scientific_embedder import train_epoch
+from scripts.train_scientific_embedder import train_epoch, prepare_features
 
 
 def row(kind, text, pid, label):
@@ -93,3 +93,19 @@ def test_validation_reconstructs_source_and_rejects_changed_gold(monkeypatch):
     val[0]['evidence']=[['Changed']]
     with pytest.raises(ValueError, match='gold reference'):
         mod.validation_papers([source],manifest,val)
+
+
+def test_preprocess_keeps_metadata_and_moves_only_tensors():
+    class ModernModel:
+        def preprocess(self, texts):
+            assert texts == ['question', 'positive', 'negative']
+            return {'input_ids': torch.tensor([1, 2, 3]),
+                    'text_key': 'text', 'prompt_length': 0}
+        def tokenize(self, texts):
+            raise AssertionError('Deprecated tokenize should not be called')
+
+    prepared = prepare_features(ModernModel(),
+                                ['question', 'positive', 'negative'], 'cpu')
+    assert prepared['input_ids'].device.type == 'cpu'
+    assert prepared['text_key'] == 'text'
+    assert prepared['prompt_length'] == 0

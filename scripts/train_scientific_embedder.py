@@ -22,13 +22,26 @@ def write_json(path, value):
     os.replace(temporary, path)
 
 
+def prepare_features(model, texts, device):
+    """Prepare training inputs across Sentence Transformers versions.
+
+    Newer versions return metadata alongside tensors; metadata must not be
+    moved to a device. Prefer preprocess(), retaining tokenize() for older models.
+    """
+    import torch
+
+    preprocess = getattr(model, 'preprocess', None)
+    features = preprocess(texts) if callable(preprocess) else model.tokenize(texts)
+    return {k: v.to(device) if torch.is_tensor(v) else v for k, v in features.items()}
+
+
 def train_epoch(model, loader, optimizer, scheduler, scaler, device, amp, margin):
     import torch
     model.train()
     total = count = 0
     for batch in loader:
         q, p, n = [list(batch[k]) for k in ('question', 'positive', 'negative')]
-        features = {k: v.to(device) for k, v in model.tokenize(q+p+n).items()}
+        features = prepare_features(model, q+p+n, device)
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device_type=device, dtype=torch.float16, enabled=amp):
             embeddings = model(features)['sentence_embedding']
