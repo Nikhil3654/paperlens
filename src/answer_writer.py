@@ -146,13 +146,14 @@ def sentence_relevance(sentence: str, terms: set[str]) -> int:
     return sum(1 for term in terms if term in sentence_lower)
 
 
-def write_brief_answer(query: str, chunks: List[Dict], max_sentences: int = 4) -> str:
+def write_brief_answer(query: str, chunks: List[Dict], max_sentences: int = 4, *,
+                       include_citations: bool = True) -> str:
     """Write a concise answer using only retrieved evidence."""
     terms = query_terms(query)
     candidates = []
 
     for chunk in chunks[:4]:
-        citation = format_citation(chunk)
+        citation = format_citation(chunk) if include_citations else None
 
         for sentence in split_sentences(chunk["text"]):
             score = sentence_relevance(sentence, terms)
@@ -167,7 +168,15 @@ def write_brief_answer(query: str, chunks: List[Dict], max_sentences: int = 4) -
                 )
 
     if not candidates:
-        return write_evidence_summary(chunks, max_chunks=2)
+        if include_citations:
+            return write_evidence_summary(chunks, max_chunks=2)
+        parts = []
+        for chunk in chunks[:2]:
+            text = chunk["text"].strip()
+            if len(text) > 700:
+                text = text[:700].rsplit(" ", 1)[0] + "..."
+            parts.append(text)
+        return "\n\n".join(parts)
 
     candidates.sort(key=lambda item: item["score"], reverse=True)
 
@@ -181,7 +190,7 @@ def write_brief_answer(query: str, chunks: List[Dict], max_sentences: int = 4) -
             continue
 
         seen.add(sentence)
-        selected.append(f"{sentence} ({candidate['citation']})")
+        selected.append(f"{sentence} ({candidate['citation']})" if include_citations else sentence)
 
         if len(selected) >= max_sentences:
             break
