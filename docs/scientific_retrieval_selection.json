@@ -1,0 +1,113 @@
+{
+  "status": "provisional_retrieval_selection_before_answer_development",
+  "scope": "paper-scoped internal train-split validation; not held-out or Answer F1",
+  "dataset_revision": "91bc63e221475d59a6e17e4299fbfc5a919d7c7a",
+  "data_sha256": {
+    "train.jsonl": "29cb34a898aa9edb57296c65f13d15be8af250838ad1124c18675bc688cda676",
+    "validation.jsonl": "7ca1c6b5304699126c82ba831433b906357a030e1969c134194a466c0be843ea"
+  },
+  "validation_papers": 88,
+  "validation_questions": 253,
+  "retriever": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+  },
+  "reranker": {
+    "model": "cross-encoder/ms-marco-MiniLM-L12-v2",
+    "revision": "7b0235231ca2674cb8ca8f022859a6eba2b1c968",
+    "epoch": 4,
+    "weights_sha256": "dd8751d239e4d792849f03e154fd39ef44971620165cec9ea6af1aa107c919a0"
+  },
+  "default_candidate_depth": 20,
+  "experimental_answer_candidate_depth": 40,
+  "selection_metric": "evidence_f1@3",
+  "query_scope": "paper-scoped",
+  "metrics": {
+    "depth_20": {
+      "at_1": {
+        "evidence_f1": 0.270446,
+        "text_evidence_recall": 0.323673,
+        "text_evidence_hit_rate": 0.414141,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_3": {
+        "evidence_f1": 0.252572,
+        "text_evidence_recall": 0.542811,
+        "text_evidence_hit_rate": 0.646465,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_5": {
+        "evidence_f1": 0.200087,
+        "text_evidence_recall": 0.607786,
+        "text_evidence_hit_rate": 0.717172,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_10": {
+        "evidence_f1": 0.139731,
+        "text_evidence_recall": 0.708444,
+        "text_evidence_hit_rate": 0.80303,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_20": {
+        "evidence_f1": 0.089108,
+        "text_evidence_recall": 0.763124,
+        "text_evidence_hit_rate": 0.858586,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      }
+    },
+    "depth_40": {
+      "at_1": {
+        "evidence_f1": 0.240184,
+        "text_evidence_recall": 0.286195,
+        "text_evidence_hit_rate": 0.363636,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_3": {
+        "evidence_f1": 0.244733,
+        "text_evidence_recall": 0.522515,
+        "text_evidence_hit_rate": 0.626263,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_5": {
+        "evidence_f1": 0.209364,
+        "text_evidence_recall": 0.640689,
+        "text_evidence_hit_rate": 0.752525,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_10": {
+        "evidence_f1": 0.143477,
+        "text_evidence_recall": 0.730544,
+        "text_evidence_hit_rate": 0.833333,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_20": {
+        "evidence_f1": 0.097591,
+        "text_evidence_recall": 0.83432,
+        "text_evidence_hit_rate": 0.914141,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      },
+      "at_40": {
+        "evidence_f1": 0.067458,
+        "text_evidence_recall": 0.88381,
+        "text_evidence_hit_rate": 0.939394,
+        "questions_with_text_gold": 198,
+        "questions_scored": 253
+      }
+    }
+  },
+  "notes": [
+    "Depth 20 selected for evidence retrieval based on internal F1@3 and benchmark cost.",
+    "Depth 40 remains an answer-generation experiment, not a selected production setting.",
+    "No official held-out evaluation performed. This record is documentation, not a runtime configuration."
+  ]
+}
